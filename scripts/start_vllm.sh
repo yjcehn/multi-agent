@@ -7,6 +7,7 @@ VLLM_BIN=${VLLM_BIN:-${RUNTIME_ROOT}/venvs/runtime/bin/vllm}
 HF_HOME=${HF_HOME:-${RUNTIME_ROOT}/hf-cache}
 
 export HF_HOME
+export PATH="${RUNTIME_ROOT}/venvs/runtime/bin:${PATH}"
 
 exec "${VLLM_BIN}" serve "${MODEL_DIR}" \
   --served-model-name unsloth/Qwen3.5-9B \
