@@ -1,63 +1,59 @@
-# Project
+# 项目
 
-Multi-agent mathematical reasoning research project.
+多智能体数学推理研究项目。
 
-## Goal
+## 目标
 
-Evaluate multi-agent collaboration using Qwen3.5-9B on the teacher-specified
-200-problem subset of MATH-500.
+使用 Qwen3.5-9B，在老师指定的 MATH-500 之 200 题子集上评估多智能体协作。
 
-## Model
+## 模型
 
-Use:
+使用：
 
 https://huggingface.co/unsloth/Qwen3.5-9B
 
-Do not silently replace the base model.
+不得在未说明的情况下替换基础模型。
 
-## Dataset
+## 数据集
 
-Use:
+使用：
 
 https://huggingface.co/datasets/HuggingFaceH4/MATH-500/tree/main
 
-Evaluation must use exactly the 200 teacher-specified problems.
+评估必须精确使用老师指定的 200 道题目。
 
-## Required methods
+## 必需方法
 
-1. Direct
-2. Chain-of-Thought
-3. Self-Consistency
-4. Vanilla Multi-Agent Debate
-5. Selective Verification-Guided Collaboration
+1. 直接回答（Direct）
+2. 思维链（Chain-of-Thought）
+3. 自洽性（Self-Consistency）
+4. 基础多智能体辩论（Vanilla Multi-Agent Debate）
+5. 选择性验证引导协作（Selective Verification-Guided Collaboration）
 
-## Experimental rules
+## 实验规则
 
-- All methods must use the same base model.
-- Use a common inference backend.
-- Use a common answer parser and evaluator.
-- Record input tokens and output tokens.
-- Record prompts, raw outputs, answers, seeds and configs.
-- Never fabricate experimental results.
-- Never silently replace missing dataset items.
-- Run smoke tests before full experiments.
-- Preserve complete multi-agent traces.
-- Treat a missing output, interrupted run, parse failure, or unavailable model as
-  missing evidence, never as a successful result.
-- Every reported metric must be reproducible from a committed config and an
-  immutable JSONL trace. Do not hand-edit experimental outputs.
-- Clearly label mock, smoke, partial, and full runs. Mock outputs must never be
-  reported as model results.
+- 所有方法必须使用同一个基础模型。
+- 使用统一的推理后端。
+- 使用统一的答案解析器和评估器。
+- 记录输入 token 和输出 token。
+- 记录提示词、原始输出、答案、随机种子和配置。
+- 严禁伪造实验结果。
+- 数据集条目缺失时，严禁在未说明的情况下替换。
+- 完整实验前必须运行冒烟测试。
+- 保留完整的多智能体轨迹。
+- 输出缺失、运行中断、解析失败或模型不可用均视为证据缺失，绝不能视为成功结果。
+- 每个报告指标都必须能够根据已提交的配置和不可变的 JSONL 轨迹复现。不得手工编辑实验输出。
+- 必须明确标注 Mock、冒烟、部分和完整运行。Mock 输出绝不能作为模型实验结果报告。
 
-## Coding rules
+## 编码规则
 
-- Inspect existing code before making changes.
-- Plan before implementing large changes.
-- Keep modules independently testable.
-- Run relevant tests after changes.
-- Do not add unnecessary frameworks or dependencies.
-- Do not start model training unless explicitly requested.
+- 修改前先检查现有代码。
+- 实施大型改动前先制定计划。
+- 保持模块可独立测试。
+- 修改后运行相关测试。
+- 不得添加不必要的框架或依赖。
+- 除非收到明确要求，否则不得启动模型训练。
 
-## Research priority
+## 科研优先级
 
-Reproducibility > fair comparison > complete traces > method complexity.
+可复现性 > 公平比较 > 完整轨迹 > 方法复杂度。

@@ -1,40 +1,29 @@
-# Day 1 protocol
+# Day 1 实验协议
 
-## Fixed assets
+## 固定资源
 
-- Base model: `unsloth/Qwen3.5-9B`
-- Model revision: `005429cee5cb648998cf2b70eebdd83175989c9a`
-- Weights: original BF16 safetensors; no quantization
-- Inference: vLLM OpenAI-compatible server
-- Dataset: `HuggingFaceH4/MATH-500`
-- Dataset revision: `6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be`
-- Selection: the exact unique IDs in `docs/math500_selected_ids.txt`
+- 基础模型：`unsloth/Qwen3.5-9B`
+- 模型 revision：`005429cee5cb648998cf2b70eebdd83175989c9a`
+- 权重：原始 BF16 safetensors，不量化
+- 推理服务：vLLM OpenAI-compatible server
+- 数据集：`HuggingFaceH4/MATH-500`
+- 数据集 revision：`6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be`
+- 样本选择：精确使用 `docs/math500_selected_ids.txt` 中互不重复的 ID
 
-## Fairness controls
+## 公平性控制
 
-Direct, CoT, and Self-Consistency share one model server, backend adapter,
-answer parser, evaluator, and token-accounting implementation. Prompts differ
-only where the reasoning method requires it. Direct and CoT use deterministic
-decoding. Self-Consistency uses five independently seeded samples at temperature
-0.7 and top-p 0.95.
+Direct、CoT 和 Self-Consistency 共用同一个模型服务、后端适配器、答案解析器、评估器和 token 统计实现。只有推理方法本身有需要时，提示词才会不同。Direct 和 CoT 使用确定性解码；Self-Consistency 使用 5 个具有独立随机种子的样本，temperature 为 0.7，top-p 为 0.95。
 
-Qwen3.5's native hidden thinking mode is disabled consistently for all three
-methods through `chat_template_kwargs.enable_thinking=false`. This makes Direct
-a true no-rationale baseline while CoT and Self-Consistency elicit visible
-reasoning through their method prompts. The setting is recorded in every trace.
+通过 `chat_template_kwargs.enable_thinking=false`，三个方法统一关闭 Qwen3.5 原生的隐藏思考模式。这样，Direct 是真正不输出推理过程的基线，而 CoT 和 Self-Consistency 通过各自的方法提示词引出可见推理。每份实验轨迹都会记录该设置。
 
-The evaluator is a conservative, deterministic MATH-style equivalence checker:
-it first compares normalized TeX strings and then tries safe numeric or symbolic
-equivalence. Parse failures count as incorrect and remain visible in the trace.
+评估器采用保守且确定性的 MATH 风格等价性检查：首先比较标准化后的 TeX 字符串，再尝试安全的数值等价性判断。当前版本不执行一般符号代数等价检查。解析失败记为错误，并保留在实验轨迹中。
 
-## Required order
+## 必须遵守的运行顺序
 
-1. Run the complete mock/unit suite.
-2. Run all three methods on one selected real problem.
-3. Run all three methods on the first five selected real problems.
-4. Run all three methods on 20 selected problems: first four of every level in
-   teacher-file order.
-5. Stop. Do not launch a 200-problem run on Day 1.
+1. 运行完整的 Mock/单元测试套件。
+2. 在 1 道选定的真实题目上运行全部三个方法。
+3. 在前 5 道选定的真实题目上运行全部三个方法。
+4. 在 20 道选定题目上运行全部三个方法：按照老师文件顺序，取每个 level 的前 4 题。
+5. 停止。Day 1 不得启动完整 200 题实验。
 
-An interrupted phase must be rerun into a new output file; output files are
-append-only evidence and are never hand-edited.
+某个阶段一旦中断，必须重新运行并写入新的输出文件；输出文件是只追加的实验依据，绝不得手工编辑。
