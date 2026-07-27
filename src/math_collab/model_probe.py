@@ -100,8 +100,14 @@ def probe(model_dir: str | Path) -> dict[str, Any]:
     )
     try:
         vllm_version = importlib.metadata.version("vllm")
+        vllm_distribution = importlib.metadata.distribution("vllm")
+        vllm_qwen35_module_present = any(
+            str(path).endswith("vllm/model_executor/models/qwen3_5.py")
+            for path in (vllm_distribution.files or [])
+        )
     except importlib.metadata.PackageNotFoundError:
         vllm_version = None
+        vllm_qwen35_module_present = False
     disk = shutil.disk_usage(model_dir if model_dir.exists() else model_dir.parent)
     architecture = (config or {}).get("architectures", [None])[0]
     format_supported = architecture == "Qwen3_5ForConditionalGeneration"
@@ -134,6 +140,7 @@ def probe(model_dir: str | Path) -> dict[str, Any]:
                 ["python", "--version"], text=True, stderr=subprocess.STDOUT
             ).strip(),
             "vllm_version": vllm_version,
+            "vllm_qwen35_module_present": vllm_qwen35_module_present,
             "gpu": _gpu(),
             "disk_total_bytes": disk.total,
             "disk_free_bytes": disk.free,
@@ -141,7 +148,9 @@ def probe(model_dir: str | Path) -> dict[str, Any]:
         "compatibility": {
             "format_supported_by_selected_vllm": format_supported,
             "local_files_complete": local_complete,
-            "ready_for_server_smoke_test": format_supported and local_complete and vllm_version is not None,
+            "ready_for_server_smoke_test": (
+                format_supported and local_complete and vllm_qwen35_module_present
+            ),
             "evidence": (
                 "The installed vLLM release contains the Qwen3.5 architecture; "
                 "server startup remains the definitive runtime check."
