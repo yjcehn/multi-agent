@@ -67,9 +67,12 @@ scripts/start_vllm.sh
 In another shell, run the staged checks:
 
 ```bash
-python -m math_collab.cli run --config configs/day1.json --limit 1 --tag real-1
-python -m math_collab.cli run --config configs/day1.json --limit 5 --tag smoke-5
-python -m math_collab.cli run --config configs/day1.json --per-level 4 --tag day1-20
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
+  --config configs/day1.json --limit 1 --tag real-1
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
+  --config configs/day1.json --limit 5 --tag smoke-5
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
+  --config configs/day1.json --per-level 4 --tag day1-20
 ```
 
 Each run creates a timestamped JSONL trace and summary JSON under `results/`.
