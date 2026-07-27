@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from time import perf_counter
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 from math_collab.backends.base import ModelBackend
 from math_collab.types import GenerationConfig, GenerationResult, ModelMetadata
@@ -54,7 +54,8 @@ class OpenAICompatibleBackend(ModelBackend):
         )
         started = perf_counter()
         try:
-            with urlopen(request, timeout=self.timeout_seconds) as response:
+            local_opener = build_opener(ProxyHandler({}))
+            with local_opener.open(request, timeout=self.timeout_seconds) as response:
                 provider_response = json.loads(response.read().decode("utf-8"))
         except HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")
