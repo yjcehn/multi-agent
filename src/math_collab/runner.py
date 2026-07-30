@@ -19,6 +19,7 @@ from math_collab.methods import (
     ChainOfThought,
     Direct,
     ReasoningMethod,
+    SelectiveVerificationGuidedCollaboration,
     SelfConsistency,
     VanillaMultiAgentDebate,
 )
@@ -71,7 +72,13 @@ def select_examples(
 
 def build_methods(config: dict[str, Any], parser: AnswerParser) -> list[ReasoningMethod]:
     names = config["methods"]
-    known = {"direct", "cot", "self_consistency", "vanilla_debate"}
+    known = {
+        "direct",
+        "cot",
+        "self_consistency",
+        "vanilla_debate",
+        "selective_verification",
+    }
     unknown = sorted(set(names) - known)
     if unknown:
         raise ValueError(f"Unknown reasoning methods: {unknown}")
@@ -99,6 +106,29 @@ def build_methods(config: dict[str, Any], parser: AnswerParser) -> list[Reasonin
                     num_agents=int(debate["num_agents"]),
                     debate_rounds=int(debate["debate_rounds"]),
                     peer_max_chars=int(debate["peer_max_chars"]),
+                )
+            )
+        elif name == "selective_verification":
+            collaboration = config["selective_verification"]
+            ablations = collaboration["ablations"]
+            methods.append(
+                SelectiveVerificationGuidedCollaboration(
+                    parser,
+                    max_context_chars=int(collaboration["max_context_chars"]),
+                    max_total_tokens=int(collaboration["max_total_tokens"]),
+                    max_revision_rounds=int(collaboration["max_revision_rounds"]),
+                    light_verifier_max_tokens=int(
+                        collaboration["light_verifier_max_tokens"]
+                    ),
+                    full_verifier_max_tokens=int(
+                        collaboration["full_verifier_max_tokens"]
+                    ),
+                    final_judge_max_tokens=int(
+                        collaboration["final_judge_max_tokens"]
+                    ),
+                    no_verifier=bool(ablations["no_verifier"]),
+                    always_debate=bool(ablations["always_debate"]),
+                    same_solver_prompt=bool(ablations["same_solver_prompt"]),
                 )
             )
     return methods
@@ -133,7 +163,11 @@ def run(
             "base": generation.to_dict(),
             **{
                 key: config[key]
-                for key in ("self_consistency", "vanilla_debate")
+                for key in (
+                    "self_consistency",
+                    "vanilla_debate",
+                    "selective_verification",
+                )
                 if key in config
             },
         },
@@ -174,7 +208,11 @@ def run(
             "generation": generation.to_dict(),
             "method_parameters": {
                 key: config[key]
-                for key in ("self_consistency", "vanilla_debate")
+                for key in (
+                    "self_consistency",
+                    "vanilla_debate",
+                    "selective_verification",
+                )
                 if key in config
             },
             "environment": {
@@ -195,6 +233,13 @@ def run(
             "correct_to_wrong": 0,
             "agent_wrong_to_correct": 0,
             "agent_correct_to_wrong": 0,
+            "triggered_collaboration": 0,
+            "early_stop": 0,
+            "revision_count": 0,
+            "verifier_decisions": Counter(),
+            "termination_reasons": Counter(),
+            "structured_output_failures": 0,
+            "role_tokens": {},
         }
         for method in methods
     }
@@ -212,6 +257,13 @@ def run(
             method_metrics["parse_failures"] += int(result.final_answer is None)
             for candidate in result.candidates:
                 method_metrics["tokens"].add(candidate["generation"]["token_usage"])
+                role = candidate.get("role")
+                if role:
+                    role_counter = method_metrics["role_tokens"].setdefault(
+                        str(role),
+                        TokenAccounting(),
+                    )
+                    role_counter.add(candidate["generation"]["token_usage"])
             if outcome_analysis:
                 method_metrics["wrong_to_correct"] += int(
                     outcome_analysis["wrong_to_correct"]
@@ -225,6 +277,24 @@ def run(
                 method_metrics["agent_correct_to_wrong"] += int(
                     outcome_analysis.get("agent_correct_to_wrong", 0)
                 )
+                method_metrics["triggered_collaboration"] += int(
+                    outcome_analysis.get("triggered_collaboration", False)
+                )
+                method_metrics["early_stop"] += int(
+                    outcome_analysis.get("early_stop", False)
+                )
+                method_metrics["revision_count"] += int(
+                    outcome_analysis.get("revision_count", 0)
+                )
+                verifier = outcome_analysis.get("verifier_decision") or {}
+                if verifier:
+                    method_metrics["verifier_decisions"][str(verifier.get("mode"))] += 1
+                    method_metrics["structured_output_failures"] += int(
+                        verifier.get("structured_output_failures", 0)
+                    )
+                termination = outcome_analysis.get("termination_reason")
+                if termination:
+                    method_metrics["termination_reasons"][str(termination)] += 1
             logger.write(
                 "example_result",
                 {
@@ -256,6 +326,16 @@ def run(
             "correct_to_wrong": values["correct_to_wrong"],
             "agent_wrong_to_correct": values["agent_wrong_to_correct"],
             "agent_correct_to_wrong": values["agent_correct_to_wrong"],
+            "triggered_collaboration": values["triggered_collaboration"],
+            "early_stop": values["early_stop"],
+            "revision_count": values["revision_count"],
+            "verifier_decisions": dict(values["verifier_decisions"]),
+            "termination_reasons": dict(values["termination_reasons"]),
+            "structured_output_failures": values["structured_output_failures"],
+            "role_tokens": {
+                role: counter.to_dict()
+                for role, counter in sorted(values["role_tokens"].items())
+            },
         }
     summary = {
         "run_id": run_id,
