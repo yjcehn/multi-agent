@@ -15,7 +15,14 @@ from math_collab.answers import AnswerParser, MathEvaluator
 from math_collab.backends.openai_compatible import OpenAICompatibleBackend
 from math_collab.data import load_jsonl
 from math_collab.jsonl_log import JsonlExperimentLogger
-from math_collab.methods import ChainOfThought, Direct, ReasoningMethod, SelfConsistency
+from math_collab.methods import (
+    ChainOfThought,
+    Direct,
+    ReasoningMethod,
+    SelfConsistency,
+    VanillaMultiAgentDebate,
+)
+from math_collab.outcomes import analyze_outcomes
 from math_collab.token_accounting import TokenAccounting
 from math_collab.types import GenerationConfig, ModelMetadata
 
@@ -63,21 +70,38 @@ def select_examples(
 
 
 def build_methods(config: dict[str, Any], parser: AnswerParser) -> list[ReasoningMethod]:
-    available: dict[str, ReasoningMethod] = {
-        "direct": Direct(parser),
-        "cot": ChainOfThought(parser),
-        "self_consistency": SelfConsistency(
-            parser,
-            num_samples=int(config["self_consistency"]["num_samples"]),
-            temperature=float(config["self_consistency"]["temperature"]),
-            top_p=float(config["self_consistency"]["top_p"]),
-        ),
-    }
     names = config["methods"]
-    unknown = sorted(set(names) - set(available))
+    known = {"direct", "cot", "self_consistency", "vanilla_debate"}
+    unknown = sorted(set(names) - known)
     if unknown:
         raise ValueError(f"Unknown reasoning methods: {unknown}")
-    return [available[name] for name in names]
+    methods: list[ReasoningMethod] = []
+    for name in names:
+        if name == "direct":
+            methods.append(Direct(parser))
+        elif name == "cot":
+            methods.append(ChainOfThought(parser))
+        elif name == "self_consistency":
+            sc = config["self_consistency"]
+            methods.append(
+                SelfConsistency(
+                    parser,
+                    num_samples=int(sc["num_samples"]),
+                    temperature=float(sc["temperature"]),
+                    top_p=float(sc["top_p"]),
+                )
+            )
+        elif name == "vanilla_debate":
+            debate = config["vanilla_debate"]
+            methods.append(
+                VanillaMultiAgentDebate(
+                    parser,
+                    num_agents=int(debate["num_agents"]),
+                    debate_rounds=int(debate["debate_rounds"]),
+                    peer_max_chars=int(debate["peer_max_chars"]),
+                )
+            )
+    return methods
 
 
 def run(
@@ -107,7 +131,11 @@ def run(
         gpu=model_config["gpu"],
         generation_parameters={
             "base": generation.to_dict(),
-            "self_consistency": config["self_consistency"],
+            **{
+                key: config[key]
+                for key in ("self_consistency", "vanilla_debate")
+                if key in config
+            },
         },
         server_parameters=model_config["server_parameters"],
         served_model_name=model_config["served_model_name"],
@@ -144,7 +172,11 @@ def run(
             "selection": selection,
             "methods": [method.name for method in methods],
             "generation": generation.to_dict(),
-            "self_consistency": config["self_consistency"],
+            "method_parameters": {
+                key: config[key]
+                for key in ("self_consistency", "vanilla_debate")
+                if key in config
+            },
             "environment": {
                 "python": platform.python_version(),
                 "platform": platform.platform(),
@@ -159,6 +191,10 @@ def run(
             "total": 0,
             "parse_failures": 0,
             "tokens": TokenAccounting(),
+            "wrong_to_correct": 0,
+            "correct_to_wrong": 0,
+            "agent_wrong_to_correct": 0,
+            "agent_correct_to_wrong": 0,
         }
         for method in methods
     }
@@ -169,17 +205,32 @@ def run(
             )
             result = method.run(example["problem"], backend, example_config)
             evaluation = evaluator.evaluate(result.final_answer, example["answer"])
+            outcome_analysis = analyze_outcomes(result, example["answer"], evaluator)
             method_metrics = metrics[method.name]
             method_metrics["total"] += 1
             method_metrics["correct"] += int(evaluation.correct)
             method_metrics["parse_failures"] += int(result.final_answer is None)
             for candidate in result.candidates:
                 method_metrics["tokens"].add(candidate["generation"]["token_usage"])
+            if outcome_analysis:
+                method_metrics["wrong_to_correct"] += int(
+                    outcome_analysis["wrong_to_correct"]
+                )
+                method_metrics["correct_to_wrong"] += int(
+                    outcome_analysis["correct_to_wrong"]
+                )
+                method_metrics["agent_wrong_to_correct"] += int(
+                    outcome_analysis.get("agent_wrong_to_correct", 0)
+                )
+                method_metrics["agent_correct_to_wrong"] += int(
+                    outcome_analysis.get("agent_correct_to_wrong", 0)
+                )
             logger.write(
                 "example_result",
                 {
                     "example_index": example_index,
                     "teacher_order": example.get("teacher_order"),
+                    "problem_id": example["unique_id"],
                     "unique_id": example["unique_id"],
                     "level": example["level"],
                     "subject": example["subject"],
@@ -188,6 +239,7 @@ def run(
                     "method": method.name,
                     "result": result.to_dict(),
                     "evaluation": evaluation.to_dict(),
+                    "outcome_analysis": outcome_analysis,
                 },
             )
 
@@ -200,6 +252,10 @@ def run(
             "accuracy": values["correct"] / total if total else None,
             "parse_failures": values["parse_failures"],
             "tokens": values["tokens"].to_dict(),
+            "wrong_to_correct": values["wrong_to_correct"],
+            "correct_to_wrong": values["correct_to_wrong"],
+            "agent_wrong_to_correct": values["agent_wrong_to_correct"],
+            "agent_correct_to_wrong": values["agent_correct_to_wrong"],
         }
     summary = {
         "run_id": run_id,
