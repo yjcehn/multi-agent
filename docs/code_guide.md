@@ -1,6 +1,6 @@
 # 代码说明
 
-本文说明 Day 1 代码的职责、调用关系、实验数据如何流动，以及后续增加多智能体方法时应该复用哪些组件。
+本文说明 Day 1 与 Day 2 代码的职责、调用关系、实验数据如何流动，以及后续增加方法时应该复用哪些组件。
 
 ## 一、整体设计
 
@@ -9,12 +9,12 @@
 - `ModelBackend` 只负责把一个提示词发送给模型，并完整返回生成结果和元数据。
 - `ReasoningMethod` 只负责组织提示词、调用一次或多次模型，以及决定最终答案。
 
-答案解析、正确性评估、token 统计和 JSONL 日志位于公共模块中。Direct、CoT 和 Self-Consistency 均复用这些实现，避免不同方法采用不同评估标准。
+答案解析、正确性评估、token 统计和 JSONL 日志位于公共模块中。五种方法均复用这些实现，避免不同方法采用不同评估标准。
 
 ```mermaid
 flowchart LR
     CLI[命令行 cli.py] --> Runner[实验编排 runner.py]
-    Config[day1.json] --> Runner
+    Config[实验 JSON 配置] --> Runner
     Data[选定的 200 题 JSONL] --> Runner
     Runner --> Method[ReasoningMethod]
     Method --> Backend[ModelBackend]
@@ -36,10 +36,13 @@ multi-agent/
 ├── AGENTS.md                         # 强制性科研与编码规则
 ├── README.md                         # 安装、数据准备和实验命令
 ├── configs/day1.json                 # Day 1 固定实验配置
+├── configs/day2_vanilla_debate.json  # 基础多智能体辩论配置
+├── configs/day2_selective_verification.json # 选择性验证配置
 ├── data/math500_selected_200.jsonl   # 老师指定的 200 题
 ├── docs/
 │   ├── code_guide.md                 # 本文
 │   ├── day1_protocol.md              # 公平性控制与运行顺序
+│   ├── day2_protocol.md              # 多智能体协议、门禁和消融定义
 │   └── math500_selected_ids.txt      # 老师指定的题目 ID
 ├── scripts/start_vllm.sh             # 启动本地 vLLM 服务
 ├── src/math_collab/                  # 项目代码
@@ -88,7 +91,7 @@ multi-agent/
 - `--limit N`：按照老师文件顺序选择前 N 题；
 - `--per-level N`：按照老师文件顺序选择每个 level 的前 N 题。
 
-如果两者都不提供，程序直接报错。因此 Day 1 的 CLI 不存在默认运行完整 200 题的路径。
+如果两者都不提供，程序直接报错。因此 CLI 不存在默认运行完整 200 题的路径。
 
 ## 四、公共数据结构
 
@@ -125,7 +128,7 @@ multi-agent/
 
 ### `ReasoningResult`
 
-表示一种推理方法在一道题上的结果，保存最终答案、所有候选、投票详情和实际生成参数。
+表示一种推理方法在一道题上的结果，保存最终答案、所有模型调用、聚合/编排详情和实际生成参数。Day 2 方法会在每条调用记录中增加角色、阶段、轮次或结构化 Verifier 输出。
 
 ## 五、模型后端
 
@@ -187,6 +190,80 @@ Self-Consistency 默认执行 5 次 CoT 采样：
 
 没有成功解析的候选不会参与投票，但仍完整保存在轨迹中。如果所有候选都解析失败，最终答案为 `None`。
 
+### Vanilla Multi-Agent Debate
+
+`methods/vanilla_debate.py` 实现不带 Verifier 的对照方法。默认配置为 3 个 Agent 和 1 个 debate round：
+
+1. Round 0 中三个 Agent 使用不同 seed 完全独立求解。
+2. Round 1 中每个 Agent 只读取另外两个 Agent 上一轮的原始输出。
+3. Agent 检查同伴推理后可以保留或修改自己的答案。
+4. 对最后一轮的规范化答案进行多数聚合。
+5. 平票时优先选择编号更小的 Agent，再按答案字符串排序。
+
+`debate_rounds` 表示 Round 0 之后的讨论轮数，因此默认值 1 会执行 Round 0 和 Round 1。配置增大时仍只传递紧邻的上一轮，不递归拼接全部历史。
+
+每个同伴输出最多传入 `peer_max_chars` 个字符。超过上限时保留开头和结尾、删除中间部分；完整原始输出仍保存在 trace 中。该方法不创建 Verifier，也不使用特权 Judge。
+
+### Selective Verification-Guided Collaboration
+
+`methods/selective_verification.py` 实现选择性验证引导协作。主要流程如下：
+
+```mermaid
+flowchart TD
+    Problem[原题] --> A[Solver-A 独立求解]
+    Problem --> B[Solver-B 独立且尽量采用不同路径]
+    A --> Compare{规范化答案一致?}
+    B --> Compare
+    Compare -->|是| Light[轻量 Verifier JSON]
+    Light -->|通过| Early[提前结束]
+    Light -->|未通过| Full[完整 Verifier JSON]
+    Compare -->|否| Full
+    Full --> Critique{存在具体问题?}
+    Critique -->|A 有问题| RevA[Solver-A 最多修正一次]
+    Critique -->|B 有问题| RevB[Solver-B 最多修正一次]
+    Critique -->|无问题| Judge[Final Judge]
+    RevA --> Judge
+    RevB --> Judge
+    Judge --> Final[最终答案]
+```
+
+Solver-B 初始阶段看不到 Solver-A 输出。默认 Prompt 要求 Solver-B 尽量采用不同思路、推导路径或检查方式。
+
+轻量 Verifier 只在 A/B 规范化答案一致时调用。它输出 JSON，并判断共同结论是否存在明显关键错误；只有 schema 完整、`passed=true` 且 A/B 均无具体问题时才提前结束。
+
+完整 Verifier 不进行简单投票，JSON 必须包含：
+
+- `answers_consistent`
+- `first_key_disagreement`
+- `reasoning_check`
+- `issue_a`
+- `issue_b`
+- `preferred_solution`
+- `confidence`
+
+代码会验证字段与类型。无效或截断 JSON 会保留在 trace 中并计入 `structured_output_failures`，但绝不会驱动 Solver 修正。
+
+如果完整 Verifier 对某个 Solver 给出具体 critique，编排器只把该 critique 和该 Solver 自己的当前解答返回给对应 Solver。每个 Solver 最多修正一次。Final Judge 使用当前 A/B 候选和 Verifier 决定给出最终答案。
+
+每个解答或决定传入下游角色前都会受 `max_context_chars` 限制，Prompt 不包含递归历史。每次调用前会用字符数保守估算 token；如果预计超过 `max_total_tokens`，就终止后续调用并使用当前候选聚合。每次实际调用后以服务端 token 为准更新账本。
+
+三个消融开关位于配置中的 `ablations`：
+
+- `no_verifier`：跳过轻量和完整 Verifier；分歧时直接进入 Final Judge。
+- `always_debate`：即使 A/B 初始答案一致，也不提前结束，强制使用完整 Verifier 和 Final Judge。
+- `same_solver_prompt`：Solver-B 使用与 Solver-A 相同的标准求解模板，不再要求不同路径。
+
+### 结果转移分析
+
+`src/math_collab/outcomes.py` 在推理结束后才读取参考答案，避免向方法泄漏答案：
+
+- Vanilla Debate 分别评估每个 Agent 的 Round 0 和最后一轮，并评估初始/最终聚合。
+- 选择性验证方法评估初始 A/B 聚合、修正后的 A/B 和最终编排答案。
+- `wrong_to_correct` 表示初始聚合错误、最终答案正确。
+- `correct_to_wrong` 表示初始聚合正确、最终答案错误。
+
+两个 Solver 初始答案不同时会形成 1:1 平票；初始聚合采用与其他规范化聚合相同的“更早候选优先”规则，即选择 Solver-A。该定义固定记录在 trace 中，用于可复现地计算转移。
+
 ## 七、答案解析与评估
 
 `src/math_collab/answers.py` 由所有方法共同使用。
@@ -247,7 +324,7 @@ Self-Consistency 默认执行 5 次 CoT 采样：
 2. 根据 `--limit` 或 `--per-level` 选择本次样本；
 3. 从配置构建 `GenerationConfig` 和 `ModelMetadata`；
 4. 创建一个共享 backend、parser 和 evaluator；
-5. 根据配置创建 Direct、CoT 和 Self-Consistency；
+5. 根据配置创建五种方法中的一个或多个；
 6. 生成包含 UTC 时间、标签和随机后缀的唯一 `run_id`；
 7. 写入 `run_start`；
 8. 对每道题依次运行所有方法并写入 `example_result`；
@@ -260,9 +337,22 @@ Self-Consistency 默认执行 5 次 CoT 采样：
 基础 seed + 题目序号 × 100 + 方法序号 × 10
 ```
 
-Self-Consistency 再在此基础上为 5 个候选依次增加 0–4。这样能够避免不同题目和方法意外复用同一个 seed，同时仍可根据配置复现。
+各方法在此基础上继续分配角色 seed：
+
+- Self-Consistency 的 5 个候选依次增加 0–4。
+- Vanilla Debate 使用“轮次 × 1000 + Agent 序号”。
+- 选择性验证方法使用固定角色偏移：A 为 0、B 为 1、轻量 Verifier 为 10、完整 Verifier 为 20、A/B 修正为 30/31、Final Judge 为 40。
+
+这样能够避免同一道题不同角色意外复用同一个 seed，同时仍可根据配置复现。
 
 `run_start` 还会记录当前 Git commit 和工作区是否存在未提交改动。
+
+每条 `example_result` 同时记录 `problem_id` 和原始 `unique_id`。`runner.py` 汇总常规正确率、解析失败和总 token，也会汇总：
+
+- 聚合层 `wrong_to_correct` / `correct_to_wrong`；
+- Vanilla Debate 的 Agent 层转移；
+- 核心方法的协作触发、早停、Verifier 模式、修正数和终止原因；
+- 各角色的 prompt、completion、total token 和调用次数。
 
 ## 十、实验日志与 token 统计
 
@@ -280,11 +370,17 @@ Self-Consistency 再在此基础上为 5 个候选依次增加 0–4。这样能
 
 `src/math_collab/token_accounting.py` 统一累加 prompt token、completion token、total token 和生成次数。
 
-如果服务端没有返回 total token，则使用 prompt token 与 completion token 之和。Self-Consistency 的 5 次生成会全部计入，而不是只统计最终获胜候选。
+如果服务端没有返回 total token，则使用 prompt token 与 completion token 之和。所有候选、Agent、Verifier、修正和 Final Judge 调用都会计入，不会只统计最终获胜候选。
 
 ## 十一、配置与服务脚本
 
-`configs/day1.json` 是 Day 1 的唯一实验配置来源，固定记录：
+三个配置文件分别对应 Day 1 基线、Vanilla Debate 和选择性验证方法：
+
+- `configs/day1.json`
+- `configs/day2_vanilla_debate.json`
+- `configs/day2_selective_verification.json`
+
+它们固定记录：
 
 - 模型名称和 revision；
 - dtype 与量化方式；
@@ -292,7 +388,9 @@ Self-Consistency 再在此基础上为 5 个候选依次增加 0–4。这样能
 - 最大上下文、显存利用率和 reasoning parser；
 - 数据集路径与 revision；
 - 方法列表；
-- 基础生成参数和 Self-Consistency 参数。
+- 基础生成参数和方法专属参数。
+
+Vanilla 配置固定 Agent 数、debate rounds 和同伴上下文上限。核心方法配置固定上下文上限、单题 token budget、最大修正轮数、各角色输出上限和消融开关。
 
 `scripts/start_vllm.sh` 从 `/root/autodl-tmp/math-collab` 读取虚拟环境、模型和缓存目录，然后启动 OpenAI-compatible 服务。默认只监听 `127.0.0.1:8000`，不会暴露到外网。
 
@@ -304,6 +402,8 @@ Self-Consistency 再在此基础上为 5 个候选依次增加 0–4。这样能
 - `test_data.py`：正确选择、缺失 ID 和重复 ID；
 - `test_logging.py`：只追加日志和 token 累加；
 - `test_methods.py`：统一后端接口、SC 候选保存、投票、平票规则和 seed。
+- `test_vanilla_debate.py`：多轮 Agent 轨迹、同伴可见性、Prompt 限长、投票和转移。
+- `test_selective_verification.py`：轻量早停、完整验证、定向修正、Final Judge、JSON schema、预算终止和三个消融开关。
 
 运行命令：
 
@@ -314,7 +414,7 @@ Self-Consistency 再在此基础上为 5 个候选依次增加 0–4。这样能
 
 ## 十三、增加新方法
 
-Day 2 增加多智能体方法时，应遵循以下步骤：
+后续增加方法时，应遵循以下步骤：
 
 1. 在 `methods/` 下新增 `ReasoningMethod` 子类；
 2. 继续通过传入的同一个 `ModelBackend` 调用模型；
@@ -328,8 +428,10 @@ Day 2 增加多智能体方法时，应遵循以下步骤：
 
 ## 十四、当前边界
 
-- CLI 只实现 Day 1 的三种基线，尚未实现两种多智能体方法。
+- CLI 已实现五种必需方法，但 Day 2 只运行到 50 题，完整 200 题保留给 Day 3。
 - 模型下载过程不在项目代码中；项目只校验已下载的本地模型并启动服务。
 - evaluator 不支持完整的符号代数等价判断。
-- `max_tokens=1024` 可能截断较长的 CoT 和 Self-Consistency 输出。
+- `max_tokens=1024` 仍可能截断较长的 Solver、Verifier 或 Final Judge 输出。
+- Verifier 采用 Prompt 约束和本地 schema 校验，而不是服务端强制 JSON schema；模型仍可能返回无效或截断 JSON。
+- token budget 的调用前判断使用字符数估算，实际账本以服务端 token 为准。
 - 真实实验 trace 默认不提交到 Git，需要在实验环境中单独保存和备份。

@@ -1,10 +1,10 @@
 # MATH-500 可复现多智能体推理实验
 
-本仓库使用 `unsloth/Qwen3.5-9B`，在老师指定的 MATH-500 之 200 题子集上进行评估。Day 1 实现了三个单模型基线：直接回答（Direct）、思维链（Chain-of-Thought，CoT）和自洽性（Self-Consistency，SC，`N=5`）。
+本仓库使用 `unsloth/Qwen3.5-9B`，在老师指定的 MATH-500 之 200 题子集上进行评估。Day 1 实现了直接回答（Direct）、思维链（Chain-of-Thought，CoT）和自洽性（Self-Consistency，SC，`N=5`）三个基线；Day 2 实现了基础多智能体辩论（Vanilla Multi-Agent Debate）和选择性验证引导协作（Selective Verification-Guided Collaboration）。
 
 [AGENTS.md](AGENTS.md) 中的科研规则必须遵守：绝不伪造结果，绝不替换缺失样本，并在 JSONL 轨迹中保留完整提示词和原始生成结果。
 
-代码模块、调用流程、数据结构和扩展方式详见[代码说明](docs/code_guide.md)。
+代码模块、调用流程、数据结构和扩展方式详见[代码说明](docs/code_guide.md)。实验约束分别记录在 [Day 1 协议](docs/day1_protocol.md)和 [Day 2 协议](docs/day2_protocol.md)中，阶段结果与限制见 [Day 2 实验结果](docs/day2_results.md)。
 
 ## 存储布局
 
@@ -72,6 +72,43 @@ scripts/start_vllm.sh
 
 每次运行都会在 `results/` 下生成带时间戳的 JSONL 轨迹和汇总 JSON。20 题命令按照老师文件中的顺序，确定性地选择每个 level 的前 4 个样本，不会运行完整 200 题。
 
+### Day 2：Vanilla Multi-Agent Debate
+
+依次运行 5 题 smoke 和分层 20 题：
+
+```bash
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
+  --config configs/day2_vanilla_debate.json --limit 5 --tag day2-vanilla-smoke-5
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
+  --config configs/day2_vanilla_debate.json --per-level 4 --tag day2-vanilla-20
+```
+
+默认配置为 3 个 Agent、1 个 debate round。Round 0 完全独立，Round 1 只读取另外两个 Agent 的 Round 0 输出，不使用 Verifier。
+
+### Day 2：选择性验证引导协作
+
+依次运行 5 题 smoke、分层 20 题；只有稳定门禁通过后才运行分层 50 题：
+
+```bash
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
+  --config configs/day2_selective_verification.json --limit 5 \
+  --tag day2-selective-smoke-5
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
+  --config configs/day2_selective_verification.json --per-level 4 \
+  --tag day2-selective-20
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
+  --config configs/day2_selective_verification.json --per-level 10 \
+  --tag day2-selective-50
+```
+
+`--per-level 10` 精确选择每个 level 的前 10 题，共 50 题。Day 2 不运行完整 200 题。
+
 ## 轨迹结构
 
-每份轨迹都以 `run_start` 事件开始，其中包含完整的模型、环境、方法、生成参数、数据选择和随机种子配置。每条 `example_result` 保存提示词、服务端完整响应、原始输出、解析答案、参考答案、token 用量、延迟和正确性。SC 会记录全部 5 个候选响应，以及投票计数、平票处理顺序和最终选中的候选。最后的 `run_summary` 只根据此前的样本事件计算得出。
+每份轨迹都以 `run_start` 事件开始，其中包含完整的模型、环境、方法、生成参数、数据选择、随机种子和 Git 状态。每条 `example_result` 保存 `problem_id`、提示词、服务端完整响应、原始输出、解析答案、参考答案、token 用量、延迟和正确性。
+
+- SC 保存全部 5 个候选及投票详情。
+- Vanilla Debate 保存每个 Agent 的每一轮输出、初始/最终聚合和 Agent 级转移。
+- 选择性验证方法保存 A/B 初解、Verifier 结构化决定、定向修正、Final Judge、角色 token、预算和终止原因。
+
+最后的 `run_summary` 只根据此前的样本事件计算得出。
