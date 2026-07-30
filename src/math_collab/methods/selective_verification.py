@@ -53,7 +53,8 @@ Solution B:
 FULL_VERIFIER_TEMPLATE = """You are a rigorous mathematical Verifier.
 Compare the two proposed solutions. Do not use simple majority voting. Locate the
 first key disagreement, check the reasoning steps, identify a concrete issue in each
-solution when present, select the preferred solution, and report confidence.
+solution when present, select the preferred solution, and report confidence. Keep every
+field concise so the complete JSON object fits within the output limit.
 Return exactly one JSON object and no Markdown:
 {{
   "answers_consistent": false,
@@ -91,8 +92,8 @@ Verifier critique for you:
 FINAL_JUDGE_TEMPLATE = """You are the Final Judge.
 Using the original problem, the current Solution A and Solution B, and the Verifier
 decision, select the best supported final answer. Do not vote by agent identity.
-Briefly check the decisive step and end with exactly one final answer in the form
-\\boxed{{answer}}.
+Be concise: check only the decisive step and make sure to output exactly one final
+answer in the form \\boxed{{answer}} before reaching the output limit.
 
 Problem:
 {problem}
@@ -159,7 +160,7 @@ def _structured_decision(text: str, *, mode: str) -> dict[str, Any]:
     else:
         required_types = {
             "answers_consistent": bool,
-            "first_key_disagreement": str,
+            "first_key_disagreement": (str, type(None)),
             "reasoning_check": str,
             "issue_a": str,
             "issue_b": str,
@@ -192,9 +193,10 @@ def _structured_decision(text: str, *, mode: str) -> dict[str, Any]:
     if mode == "light":
         decision["passed"] = valid and bool(payload.get("passed", False))
     else:
+        disagreement_default = "none" if decision["answers_consistent"] else "unspecified"
         decision["first_key_disagreement"] = _string(
             payload.get("first_key_disagreement"),
-            "unspecified",
+            disagreement_default,
         )
         decision["reasoning_check"] = _string(
             payload.get("reasoning_check"),
@@ -348,8 +350,8 @@ class SelectiveVerificationGuidedCollaboration(ReasoningMethod):
         max_total_tokens: int = 16000,
         max_revision_rounds: int = 1,
         light_verifier_max_tokens: int = 384,
-        full_verifier_max_tokens: int = 768,
-        final_judge_max_tokens: int = 512,
+        full_verifier_max_tokens: int = 1024,
+        final_judge_max_tokens: int = 1024,
         no_verifier: bool = False,
         always_debate: bool = False,
         same_solver_prompt: bool = False,

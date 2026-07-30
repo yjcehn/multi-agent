@@ -148,6 +148,7 @@ class SelectiveVerificationTests(unittest.TestCase):
                 r"B \boxed{4}",
                 verifier_json(
                     answers_consistent=True,
+                    first_key_disagreement=None,
                     issue_a="none",
                     issue_b="none",
                     preferred_solution="both",
@@ -163,6 +164,9 @@ class SelectiveVerificationTests(unittest.TestCase):
         result = method.run("2+2?", backend, self.config)
         self.assertFalse(result.voting["early_stop"])
         self.assertEqual(result.voting["verifier_decision"]["mode"], "full")
+        self.assertTrue(
+            result.voting["verifier_decision"]["full"]["structured_output_valid"]
+        )
         self.assertNotIn("different approach", str(backend.calls[1]["prompt"]))
 
     def test_budget_stops_additional_calls(self) -> None:

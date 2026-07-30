@@ -42,8 +42,8 @@
     "max_total_tokens": 16000,
     "max_revision_rounds": 1,
     "light_verifier_max_tokens": 384,
-    "full_verifier_max_tokens": 768,
-    "final_judge_max_tokens": 512,
+    "full_verifier_max_tokens": 1024,
+    "final_judge_max_tokens": 1024,
     "ablations": {
       "no_verifier": false,
       "always_debate": false,
