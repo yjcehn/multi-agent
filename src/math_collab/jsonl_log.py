@@ -10,12 +10,14 @@ from typing import Any
 
 
 class JsonlExperimentLogger:
-    schema_version = "1.0"
+    schema_version = "1.1"
 
-    def __init__(self, path: str | Path, run_id: str) -> None:
+    def __init__(self, path: str | Path, run_id: str, *, resume: bool = False) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        if self.path.exists():
+        if resume and not self.path.is_file():
+            raise FileNotFoundError(f"Cannot resume missing experiment trace: {self.path}")
+        if not resume and self.path.exists():
             raise FileExistsError(f"Refusing to overwrite experiment evidence: {self.path}")
         self.run_id = run_id
 

@@ -112,3 +112,37 @@ scripts/start_vllm.sh
 - 选择性验证方法保存 A/B 初解、Verifier 结构化决定、定向修正、Final Judge、角色 token、预算和终止原因。
 
 最后的 `run_summary` 只根据此前的样本事件计算得出。
+
+## 完整实验与断点续跑
+
+完整实验使用 `configs/full/` 下五份相互独立的配置，统一 seed 为
+`20260801`。必须先通过 preflight；完整运行只能显式传入 `--full`，不能由
+`--per-level 40` 隐式触发：
+
+```bash
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli preflight \
+  --configs configs/full/direct.json configs/full/cot.json \
+    configs/full/self_consistency.json configs/full/vanilla_debate.json \
+    configs/full/selective_verification.json \
+  --model-report artifacts/environment/model_compatibility_full_20260801.json \
+  --output artifacts/environment/full_preflight_20260801.json
+
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
+  --config configs/full/direct.json --full --tag full-200-direct-seed-20260801
+```
+
+每个已完成的模型调用会先作为 `model_generation` 事件同步写入 JSONL，再继续
+方法级处理。模型异常写为 `example_failure`，达到重试上限写为
+`example_exhausted`；存在缺失结果时只写 `run_incomplete`，不会生成伪完整汇总。
+中断后使用相同配置、tag 和选择参数继续：
+
+```bash
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
+  --config configs/full/direct.json --full \
+  --tag full-200-direct-seed-20260801 \
+  --resume results/full/direct/<run-id>.jsonl
+```
+
+续跑会拒绝配置漂移、已完成轨迹和重复成功键，并跳过已经写入的
+`(problem_id, method)`。最终 summary 同时给出总体和 level 1–5 的准确率、输入
+token、输出 token、总 token、重试事件与耗尽失败数。
