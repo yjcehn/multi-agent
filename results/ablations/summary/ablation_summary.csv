@@ -1,0 +1,37 @@
+ablation,question,variant,scope,correct,total,expected_total,accuracy,accuracy_on_completed,input_tokens,output_tokens,total_tokens,generations,parse_failures,failure_events,exhausted_failures,interrupted_attempts,triggered_collaboration,early_stop,revision_count,structured_output_failures
+ablation1,Proposed vs no_verifier,proposed,overall,162,200,200,0.81,0.81,765819,481769,1247588,784,10,0,0,0,99,101,85,17
+ablation1,Proposed vs no_verifier,proposed,level_1,36,40,40,0.9,0.9,94399,63263,157662,136,0,0,,,,,,
+ablation1,Proposed vs no_verifier,proposed,level_2,38,40,40,0.95,0.95,117399,77258,194657,144,0,0,,,,,,
+ablation1,Proposed vs no_verifier,proposed,level_3,37,40,40,0.925,0.925,140790,90217,231007,147,0,0,,,,,,
+ablation1,Proposed vs no_verifier,proposed,level_4,31,40,40,0.775,0.775,175838,109466,285304,168,2,0,,,,,,
+ablation1,Proposed vs no_verifier,proposed,level_5,20,40,40,0.5,0.5,237393,141565,378958,189,8,0,,,,,,
+ablation1,Proposed vs no_verifier,no_verifier,overall,157,200,200,0.785,0.785,268196,383947,652143,497,18,0,0,0,97,103,0,0
+ablation1,Proposed vs no_verifier,no_verifier,level_1,36,40,40,0.9,0.9,22591,54209,76800,87,0,0,,,,,,
+ablation1,Proposed vs no_verifier,no_verifier,level_2,36,40,40,0.9,0.9,34872,65126,99998,92,1,0,,,,,,
+ablation1,Proposed vs no_verifier,no_verifier,level_3,36,40,40,0.9,0.9,47486,78288,125774,97,0,0,,,,,,
+ablation1,Proposed vs no_verifier,no_verifier,level_4,29,40,40,0.725,0.725,65777,84187,149964,105,3,0,,,,,,
+ablation1,Proposed vs no_verifier,no_verifier,level_5,20,40,40,0.5,0.5,97470,102137,199607,116,14,0,,,,,,
+ablation2,Selective Collaboration vs always_debate,proposed,overall,160,200,200,0.8,0.8,759089,484311,1243400,778,9,0,0,0,95,105,83,16
+ablation2,Selective Collaboration vs always_debate,proposed,level_1,36,40,40,0.9,0.9,89617,61884,151501,133,0,0,,,,,,
+ablation2,Selective Collaboration vs always_debate,proposed,level_2,35,40,40,0.875,0.875,117940,79012,196952,143,1,0,,,,,,
+ablation2,Selective Collaboration vs always_debate,proposed,level_3,37,40,40,0.925,0.925,142278,93214,235492,148,0,0,,,,,,
+ablation2,Selective Collaboration vs always_debate,proposed,level_4,31,40,40,0.775,0.775,175715,110771,286486,168,2,0,,,,,,
+ablation2,Selective Collaboration vs always_debate,proposed,level_5,21,40,40,0.525,0.525,233539,139430,372969,186,6,0,,,,,,
+ablation2,Selective Collaboration vs always_debate,always_debate,overall,159,200,200,0.795,0.795,940462,507529,1447991,878,15,0,0,0,200,0,78,26
+ablation2,Selective Collaboration vs always_debate,always_debate,level_1,35,40,40,0.875,0.875,145765,71713,217478,168,0,0,,,,,,
+ablation2,Selective Collaboration vs always_debate,always_debate,level_2,36,40,40,0.9,0.9,162531,83916,246447,169,2,0,,,,,,
+ablation2,Selective Collaboration vs always_debate,always_debate,level_3,36,40,40,0.9,0.9,188583,99802,288385,171,1,0,,,,,,
+ablation2,Selective Collaboration vs always_debate,always_debate,level_4,32,40,40,0.8,0.8,202964,113381,316345,181,2,0,,,,,,
+ablation2,Selective Collaboration vs always_debate,always_debate,level_5,20,40,40,0.5,0.5,240619,138717,379336,189,10,0,,,,,,
+ablation3,different_solver_prompt vs same_solver_prompt,different_solver_prompt,overall,159,200,200,0.795,0.795,766184,485651,1251835,781,12,0,0,0,98,102,83,15
+ablation3,different_solver_prompt vs same_solver_prompt,different_solver_prompt,level_1,36,40,40,0.9,0.9,93558,64253,157811,136,0,0,,,,,,
+ablation3,different_solver_prompt vs same_solver_prompt,different_solver_prompt,level_2,36,40,40,0.9,0.9,112660,73269,185929,139,1,0,,,,,,
+ablation3,different_solver_prompt vs same_solver_prompt,different_solver_prompt,level_3,36,40,40,0.9,0.9,141300,91706,233006,147,1,0,,,,,,
+ablation3,different_solver_prompt vs same_solver_prompt,different_solver_prompt,level_4,29,40,40,0.725,0.725,172681,108797,281478,164,3,0,,,,,,
+ablation3,different_solver_prompt vs same_solver_prompt,different_solver_prompt,level_5,22,40,40,0.55,0.55,245985,147626,393611,195,7,0,,,,,,
+ablation3,different_solver_prompt vs same_solver_prompt,same_solver_prompt,overall,162,200,200,0.81,0.81,688516,438251,1126767,750,9,0,0,0,75,125,68,13
+ablation3,different_solver_prompt vs same_solver_prompt,same_solver_prompt,level_1,36,40,40,0.9,0.9,66967,48514,115481,123,0,0,,,,,,
+ablation3,different_solver_prompt vs same_solver_prompt,same_solver_prompt,level_2,36,40,40,0.9,0.9,103094,69374,172468,139,0,0,,,,,,
+ablation3,different_solver_prompt vs same_solver_prompt,same_solver_prompt,level_3,36,40,40,0.9,0.9,132336,86541,218877,147,0,0,,,,,,
+ablation3,different_solver_prompt vs same_solver_prompt,same_solver_prompt,level_4,32,40,40,0.8,0.8,159947,101047,260994,160,2,0,,,,,,
+ablation3,different_solver_prompt vs same_solver_prompt,same_solver_prompt,level_5,22,40,40,0.55,0.55,226172,132775,358947,181,7,0,,,,,,
