@@ -1,0 +1,39 @@
+{
+  "model": {
+    "model_name": "unsloth/Qwen3.5-9B",
+    "revision": "005429cee5cb648998cf2b70eebdd83175989c9a",
+    "dtype": "bfloat16",
+    "quantization": null,
+    "inference_backend": "vllm-openai",
+    "inference_backend_version": "0.26.0",
+    "endpoint": "http://127.0.0.1:8000/v1",
+    "api_key": "EMPTY",
+    "served_model_name": "unsloth/Qwen3.5-9B",
+    "server_parameters": {
+      "max_model_len": 8192,
+      "gpu_memory_utilization": 0.85,
+      "reasoning_parser": "qwen3",
+      "language_model_only": true,
+      "host": "127.0.0.1",
+      "port": 8000
+    },
+    "gpu": {"name": "NVIDIA GeForce RTX 4090", "count": 1}
+  },
+  "dataset": {
+    "path": "data/math500_selected_200.jsonl",
+    "ids_path": "docs/math500_selected_ids.txt",
+    "source": "HuggingFaceH4/MATH-500",
+    "revision": "6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be"
+  },
+  "methods": ["vanilla_debate"],
+  "generation": {
+    "max_tokens": 1024,
+    "temperature": 0.0,
+    "top_p": 1.0,
+    "seed": 20260801,
+    "enable_thinking": false
+  },
+  "vanilla_debate": {"num_agents": 3, "debate_rounds": 1, "peer_max_chars": 6000},
+  "execution": {"max_retries": 2, "retry_delay_seconds": 2},
+  "output_dir": "results/full/vanilla_debate"
+}

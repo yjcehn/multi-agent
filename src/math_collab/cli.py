@@ -1,4 +1,4 @@
-"""Command-line entry points for Day 1."""
+"""Command-line entry points for reproducible experiments."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pathlib import Path
 
 from math_collab.data import DatasetValidationError, prepare_dataset
 from math_collab.model_probe import probe
+from math_collab.preflight import run_preflight
 from math_collab.runner import run
 
 
@@ -25,12 +26,22 @@ def _parser() -> argparse.ArgumentParser:
     model.add_argument("--model-dir", required=True)
     model.add_argument("--output", default="artifacts/environment/model_compatibility.json")
 
-    experiment = commands.add_parser("run", help="run a staged experiment, never full 200")
+    preflight = commands.add_parser("preflight", help="validate the full experiment gate")
+    preflight.add_argument("--configs", nargs="+", required=True)
+    preflight.add_argument("--model-report", required=True)
+    preflight.add_argument("--output", required=True)
+
+    experiment = commands.add_parser("run", help="run or safely resume an experiment")
     experiment.add_argument("--config", default="configs/day1.json")
     selection = experiment.add_mutually_exclusive_group(required=True)
     selection.add_argument("--limit", type=int)
     selection.add_argument("--per-level", type=int)
+    selection.add_argument("--full", action="store_true")
     experiment.add_argument("--tag", required=True)
+    experiment.add_argument(
+        "--resume",
+        help="append only missing results to an incomplete JSONL trace",
+    )
     return parser
 
 
@@ -55,6 +66,18 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
             return 0 if report["compatibility"]["ready_for_server_smoke_test"] else 2
+        if args.command == "preflight":
+            report = run_preflight(args.configs, model_report_path=args.model_report)
+            output = Path(args.output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            if output.exists():
+                raise FileExistsError(f"Refusing to overwrite preflight evidence: {output}")
+            output.write_text(
+                json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
+            return 0 if report["passed"] else 2
         if args.command == "run":
             config = json.loads(Path(args.config).read_text(encoding="utf-8"))
             trace, summary_path, summary = run(
@@ -62,11 +85,13 @@ def main(argv: list[str] | None = None) -> int:
                 limit=args.limit,
                 per_level=args.per_level,
                 tag=args.tag,
+                full=args.full,
+                resume_path=args.resume,
             )
             print(json.dumps(summary, ensure_ascii=False, indent=2, sort_keys=True))
             print(f"trace={trace}")
-            print(f"summary={summary_path}")
-            return 0
+            print(f"summary={summary_path or 'not-written-incomplete-run'}")
+            return 0 if summary["complete"] else 3
     except (DatasetValidationError, FileNotFoundError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
