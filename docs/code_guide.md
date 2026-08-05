@@ -1,6 +1,6 @@
 # 代码说明
 
-本文说明 Day 1 与 Day 2 代码的职责、调用关系、实验数据如何流动，以及后续增加方法时应该复用哪些组件。
+本文说明最终实验代码的职责、调用关系、数据流，以及增加方法时应该复用的公共组件。
 
 ## 一、整体设计
 
@@ -34,17 +34,15 @@ flowchart LR
 ```text
 multi-agent/
 ├── AGENTS.md                         # 强制性科研与编码规则
-├── README.md                         # 安装、数据准备和实验命令
-├── configs/day1.json                 # Day 1 固定实验配置
-├── configs/day2_vanilla_debate.json  # 基础多智能体辩论配置
-├── configs/day2_selective_verification.json # 选择性验证配置
+├── README.md                         # 最终实验说明与复现入口
+├── configs/full/                     # 五种主方法的最终配置
+├── configs/ablations/                # 六份最终消融配置
 ├── data/math500_selected_200.jsonl   # 老师指定的 200 题
 ├── docs/
 │   ├── code_guide.md                 # 本文
-│   ├── day1_protocol.md              # 公平性控制与运行顺序
-│   ├── day2_protocol.md              # 多智能体协议、门禁和消融定义
+│   ├── experiment_protocol.md        # 最终实验协议
+│   ├── experiment_results.md         # 最终实验结果
 │   └── math500_selected_ids.txt      # 老师指定的题目 ID
-├── configs/ablations/                # 三组消融的六份独立配置
 ├── scripts/aggregate_ablations.py    # 消融汇总生成器
 ├── scripts/analyze_failure_cases.py  # Failure Analysis 生成器
 ├── analysis/                         # 自动筛选的案例报告
@@ -53,13 +51,13 @@ multi-agent/
 └── tests/                            # Mock 与单元测试
 ```
 
-大型模型、虚拟环境、原始数据缓存和真实实验结果不提交到 Git。`.gitignore` 会忽略 `data/raw/`、`results/` 中的实验 JSON/JSONL，以及环境兼容性报告；对应目录中的 `.gitkeep` 只用于保留目录结构。
+大型模型、虚拟环境、原始数据缓存和完整 JSONL trace 不提交到 Git。`.gitignore` 会忽略 `data/raw/`、实验 JSONL、方法级 summary 和环境报告；最终主实验 aggregate、消融汇总与 Failure Analysis 作为轻量审计产物保留在仓库中。
 
 ## 三、命令行入口
 
 `src/math_collab/cli.py` 是统一入口，安装项目后对应 `math-collab` 命令，也可以使用 `python -m math_collab.cli`。
 
-它提供三个子命令：
+它提供四个子命令：
 
 ### `prepare-data`
 
@@ -88,14 +86,19 @@ multi-agent/
 
 探测成功只代表具备启动条件，真正的兼容性仍以 vLLM 服务成功启动并完成一次推理为准。
 
+### `preflight`
+
+在完整实验前检查五份最终配置、固定数据、模型兼容性报告、Git 状态和跨方法公平性。任一条件不满足都会失败，不允许进入正式 200 题运行。
+
 ### `run`
 
-调用 `runner.py` 执行分阶段实验。命令强制要求提供 `--limit` 或 `--per-level`，两者互斥：
+调用 `runner.py` 执行或安全续跑实验。三种选择模式互斥：
 
-- `--limit N`：按照老师文件顺序选择前 N 题；
-- `--per-level N`：按照老师文件顺序选择每个 level 的前 N 题。
+- `--limit N`：按照老师文件顺序选择前 N 题，用于 smoke；
+- `--per-level N`：按照老师文件顺序选择每个 level 的前 N 题，用于分层诊断；
+- `--full`：显式选择固定的完整 200 题，用于正式实验。
 
-如果两者都不提供，程序直接报错。因此 CLI 不存在默认运行完整 200 题的路径。
+如果三者都不提供，程序直接报错，因此不会意外启动完整运行。`--resume` 只接受配置、tag 和选择参数完全一致的未完成 trace。
 
 ## 四、公共数据结构
 
@@ -132,7 +135,7 @@ multi-agent/
 
 ### `ReasoningResult`
 
-表示一种推理方法在一道题上的结果，保存最终答案、所有模型调用、聚合/编排详情和实际生成参数。Day 2 方法会在每条调用记录中增加角色、阶段、轮次或结构化 Verifier 输出。
+表示一种推理方法在一道题上的结果，保存最终答案、所有模型调用、聚合/编排详情和实际生成参数。多智能体方法会在每条调用记录中增加角色、阶段、轮次或结构化 Verifier 输出。
 
 ## 五、模型后端
 
@@ -325,7 +328,7 @@ Solver-B 初始阶段看不到 Solver-A 输出。默认 Prompt 要求 Solver-B �
 一次运行的主要步骤是：
 
 1. 加载固定的 200 题 JSONL；
-2. 根据 `--limit` 或 `--per-level` 选择本次样本；
+2. 根据 `--limit`、`--per-level` 或显式 `--full` 选择本次样本；
 3. 从配置构建 `GenerationConfig` 和 `ModelMetadata`；
 4. 创建一个共享 backend、parser 和 evaluator；
 5. 根据配置创建五种方法中的一个或多个；
@@ -378,13 +381,7 @@ Solver-B 初始阶段看不到 Solver-A 输出。默认 Prompt 要求 Solver-B �
 
 ## 十一、配置与服务脚本
 
-基础阶段配置文件分别对应 Day 1 基线、Vanilla Debate 和选择性验证方法：
-
-- `configs/day1.json`
-- `configs/day2_vanilla_debate.json`
-- `configs/day2_selective_verification.json`
-
-它们固定记录：
+最终配置位于 `configs/full/` 和 `configs/ablations/`，固定记录：
 
 - 模型名称和 revision；
 - dtype 与量化方式；
@@ -396,10 +393,9 @@ Solver-B 初始阶段看不到 Solver-A 输出。默认 Prompt 要求 Solver-B �
 
 Vanilla 配置固定 Agent 数、debate rounds 和同伴上下文上限。核心方法配置固定上下文上限、单题 token budget、最大修正轮数、各角色输出上限和消融开关。
 
-最终完整实验还包含：
-
 - `configs/full/`：Direct、CoT、Self-Consistency、Vanilla Debate 和 Proposed 的五份完整运行配置；
 - `configs/ablations/`：三组消融的六份独立配置；
+- `scripts/aggregate_full_results.py`：验证五种主方法后生成完整 aggregate；
 - `scripts/aggregate_ablations.py`：检查完整性和跨配置公平性后生成 JSON/CSV/Markdown 汇总；
 - `scripts/analyze_failure_cases.py`：根据完整 summary 和 JSONL trace 生成代表性 failure cases。
 

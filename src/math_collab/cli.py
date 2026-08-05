@@ -32,7 +32,7 @@ def _parser() -> argparse.ArgumentParser:
     preflight.add_argument("--output", required=True)
 
     experiment = commands.add_parser("run", help="run or safely resume an experiment")
-    experiment.add_argument("--config", default="configs/day1.json")
+    experiment.add_argument("--config", default="configs/full/direct.json")
     selection = experiment.add_mutually_exclusive_group(required=True)
     selection.add_argument("--limit", type=int)
     selection.add_argument("--per-level", type=int)

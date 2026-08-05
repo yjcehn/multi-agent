@@ -1,4 +1,4 @@
-"""Day 1 baseline reasoning methods."""
+"""Baseline reasoning methods."""
 
 from __future__ import annotations
 
