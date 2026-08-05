@@ -6,6 +6,35 @@
 
 代码模块、调用流程、数据结构和扩展方式详见[代码说明](docs/code_guide.md)。实验约束分别记录在 [Day 1 协议](docs/day1_protocol.md)和 [Day 2 协议](docs/day2_protocol.md)中，阶段结果与限制见 [Day 2 实验结果](docs/day2_results.md)。
 
+## 最终完成状态
+
+主实验和三组核心消融均已在同一批 200 道题上完成。所有运行使用同一个
+`unsloth/Qwen3.5-9B`、同一个 vLLM 后端、同一个 answer parser/evaluator 和统一
+token accounting；主实验结果目录没有被消融运行覆盖。
+
+主实验总体结果如下：
+
+| 方法 | 正确率 | 总 token |
+|---|---:|---:|
+| Direct | 71/200 (35.5%) | 25,432 |
+| Chain-of-Thought | 113/200 (56.5%) | 175,874 |
+| Self-Consistency | 120/200 (60.0%) | 888,680 |
+| Vanilla Multi-Agent Debate | 147/200 (73.5%) | 1,952,481 |
+| Selective Verification-Guided Collaboration | 164/200 (82.0%) | 1,226,343 |
+
+消融汇总包含总体、Level 1–5 准确率和完整输入/输出/总 token 成本：
+
+- `results/ablations/summary/ablation_summary.json`
+- `results/ablations/summary/ablation_summary.csv`
+- `results/ablations/summary/ablation_summary.md`
+
+Failure Analysis 由不可变 JSONL trace 自动筛选，输出在：
+
+- `analysis/failure_cases.md`
+- `analysis/summary.csv`
+
+自动标签仅用于辅助分析，不替代人工复核，也不作为新的实验指标。
+
 ## 存储布局
 
 仓库包含代码、配置、选定的公开数据集和实验轨迹。大型运行时资源存放在 Git 仓库之外：
@@ -74,7 +103,8 @@ scripts/start_vllm.sh
 
 ### Day 2：Vanilla Multi-Agent Debate
 
-依次运行 5 题 smoke 和分层 20 题：
+开发阶段的 5 题 smoke 和分层 20 题命令如下；最终报告使用
+`configs/full/vanilla_debate.json` 完成 200 题运行：
 
 ```bash
 /root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
@@ -87,7 +117,8 @@ scripts/start_vllm.sh
 
 ### Day 2：选择性验证引导协作
 
-依次运行 5 题 smoke、分层 20 题；只有稳定门禁通过后才运行分层 50 题：
+开发阶段的 smoke、20 题和 50 题校准命令如下；最终报告使用
+`configs/full/selective_verification.json` 完成 200 题运行：
 
 ```bash
 /root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
@@ -101,7 +132,8 @@ scripts/start_vllm.sh
   --tag day2-selective-50
 ```
 
-`--per-level 10` 精确选择每个 level 的前 10 题，共 50 题。Day 2 不运行完整 200 题。
+`--per-level 10` 精确选择每个 level 的前 10 题，共 50 题。该阶段结果是校准证据；
+最终完整结果以 `results/full/` 中带 `full-200` 的轨迹和 summary 为准。
 
 ## 轨迹结构
 
@@ -115,8 +147,10 @@ scripts/start_vllm.sh
 
 ## 完整实验与断点续跑
 
-完整实验使用 `configs/full/` 下五份相互独立的配置，统一 seed 为
-`20260801`。必须先通过 preflight；完整运行只能显式传入 `--full`，不能由
+主实验使用 `configs/full/` 下五份相互独立的配置，统一 seed 为
+`20260801`。三个核心消融使用 `configs/ablations/` 下六份独立配置，保持
+模型、数据、后端、parser/evaluator 和其他生成参数不变，仅切换对应消融开关。
+必须先通过 preflight；完整运行只能显式传入 `--full`，不能由
 `--per-level 40` 隐式触发：
 
 ```bash
@@ -129,6 +163,28 @@ scripts/start_vllm.sh
 
 /root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
   --config configs/full/direct.json --full --tag full-200-direct-seed-20260801
+```
+
+消融完成后，使用以下脚本从完整 summary 和不可变 JSONL trace 生成报告：
+
+```bash
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python scripts/aggregate_ablations.py \
+  --run ablation1_proposed=<summary> \
+  --run ablation1_no_verifier=<summary> \
+  --run ablation2_proposed=<summary> \
+  --run ablation2_always_debate=<summary> \
+  --run ablation3_different_solver_prompt=<summary> \
+  --run ablation3_same_solver_prompt=<summary> \
+  --output-json results/ablations/summary/ablation_summary.json \
+  --output-csv results/ablations/summary/ablation_summary.csv \
+  --output-markdown results/ablations/summary/ablation_summary.md
+
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python scripts/analyze_failure_cases.py \
+  --summary direct=<summary> --summary cot=<summary> \
+  --summary self_consistency=<summary> --summary vanilla_debate=<summary> \
+  --summary proposed=<summary> \
+  --output-markdown analysis/failure_cases.md \
+  --output-csv analysis/summary.csv
 ```
 
 每个已完成的模型调用会先作为 `model_generation` 事件同步写入 JSONL，再继续

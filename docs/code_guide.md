@@ -44,6 +44,10 @@ multi-agent/
 │   ├── day1_protocol.md              # 公平性控制与运行顺序
 │   ├── day2_protocol.md              # 多智能体协议、门禁和消融定义
 │   └── math500_selected_ids.txt      # 老师指定的题目 ID
+├── configs/ablations/                # 三组消融的六份独立配置
+├── scripts/aggregate_ablations.py    # 消融汇总生成器
+├── scripts/analyze_failure_cases.py  # Failure Analysis 生成器
+├── analysis/                         # 自动筛选的案例报告
 ├── scripts/start_vllm.sh             # 启动本地 vLLM 服务
 ├── src/math_collab/                  # 项目代码
 └── tests/                            # Mock 与单元测试
@@ -374,7 +378,7 @@ Solver-B 初始阶段看不到 Solver-A 输出。默认 Prompt 要求 Solver-B �
 
 ## 十一、配置与服务脚本
 
-三个配置文件分别对应 Day 1 基线、Vanilla Debate 和选择性验证方法：
+基础阶段配置文件分别对应 Day 1 基线、Vanilla Debate 和选择性验证方法：
 
 - `configs/day1.json`
 - `configs/day2_vanilla_debate.json`
@@ -391,6 +395,13 @@ Solver-B 初始阶段看不到 Solver-A 输出。默认 Prompt 要求 Solver-B �
 - 基础生成参数和方法专属参数。
 
 Vanilla 配置固定 Agent 数、debate rounds 和同伴上下文上限。核心方法配置固定上下文上限、单题 token budget、最大修正轮数、各角色输出上限和消融开关。
+
+最终完整实验还包含：
+
+- `configs/full/`：Direct、CoT、Self-Consistency、Vanilla Debate 和 Proposed 的五份完整运行配置；
+- `configs/ablations/`：三组消融的六份独立配置；
+- `scripts/aggregate_ablations.py`：检查完整性和跨配置公平性后生成 JSON/CSV/Markdown 汇总；
+- `scripts/analyze_failure_cases.py`：根据完整 summary 和 JSONL trace 生成代表性 failure cases。
 
 `scripts/start_vllm.sh` 从 `/root/autodl-tmp/math-collab` 读取虚拟环境、模型和缓存目录，然后启动 OpenAI-compatible 服务。默认只监听 `127.0.0.1:8000`，不会暴露到外网。
 
@@ -428,10 +439,11 @@ Vanilla 配置固定 Agent 数、debate rounds 和同伴上下文上限。核心
 
 ## 十四、当前边界
 
-- CLI 已实现五种必需方法，但 Day 2 只运行到 50 题，完整 200 题保留给 Day 3。
+- CLI 已实现五种必需方法，主实验和三组核心消融均已完成精确 200 题运行。
 - 模型下载过程不在项目代码中；项目只校验已下载的本地模型并启动服务。
 - evaluator 不支持完整的符号代数等价判断。
 - `max_tokens=1024` 仍可能截断较长的 Solver、Verifier 或 Final Judge 输出。
 - Verifier 采用 Prompt 约束和本地 schema 校验，而不是服务端强制 JSON schema；模型仍可能返回无效或截断 JSON。
 - token budget 的调用前判断使用字符数估算，实际账本以服务端 token 为准。
 - 真实实验 trace 默认不提交到 Git，需要在实验环境中单独保存和备份。
+- Failure Analysis 的自动标签是辅助信号，必须结合完整 raw trace 人工复核。

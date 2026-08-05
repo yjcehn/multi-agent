@@ -1,153 +1,135 @@
-# Day 2 实验结果
+# 最终实验结果
 
-本文只报告由不可变 JSONL trace 和对应 summary 重算得到的结果。真实 trace 位于本机 `results/`，按 `.gitignore` 规则不提交到 Git；本文保留 run ID、配置和统计，不能替代原始实验依据。
+本文报告主实验、三组核心消融和自动 Failure Analysis。所有指标均由完整的
+200 题 JSONL trace 和对应 summary 生成；不手工修改实验输出。
 
-Day 2 没有运行完整 200 题。
-
-## 运行配置
+## 固定条件
 
 - 模型：`unsloth/Qwen3.5-9B`
 - 模型 revision：`005429cee5cb648998cf2b70eebdd83175989c9a`
-- 推理后端：与 Day 1 相同的 vLLM OpenAI-compatible API
-- 数据：老师指定的同一 200 题 JSONL
-- evaluator、answer parser、token accounting：与 Day 1 相同
-- 稳定版代码 commit：`2aac0591b60f623b8a78f0ed54adc7af296b77eb`
+- 数据集：`HuggingFaceH4/MATH-500`
+- 数据集 revision：`6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be`
+- 样本：`docs/math500_selected_ids.txt` 指定的 200 题，Level 1–5 各 40 题
+- 推理后端：与所有方法相同的 vLLM OpenAI-compatible API
+- answer parser、evaluator、token accounting：所有方法共享
+- 生成 seed：主实验和消融均固定在各自配置中，消融只切换指定开关
 
-## Vanilla Multi-Agent Debate
+完整运行均记录完整 prompt、raw output、parsed answer、finish reason、seed、token
+用量和方法轨迹。运行中没有 `example_failure` 或 `example_exhausted`。
 
-最终分层 20 题 trace：
+## 主实验
 
-```text
-results/20260730T083047Z-day2-vanilla-20-87391baa.jsonl
-results/20260730T083047Z-day2-vanilla-20-87391baa.summary.json
-```
+Level 列为各 level 的正确题数（每个 level 共 40 题）。
 
-结果：
+| 方法 | Overall | Level 1 | Level 2 | Level 3 | Level 4 | Level 5 | Total tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Direct | 71/200 (35.5%) | 21 | 23 | 15 | 7 | 5 | 25,432 |
+| Chain-of-Thought | 113/200 (56.5%) | 33 | 30 | 26 | 18 | 6 | 175,874 |
+| Self-Consistency | 120/200 (60.0%) | 36 | 30 | 24 | 19 | 11 | 888,680 |
+| Vanilla Multi-Agent Debate | 147/200 (73.5%) | 36 | 35 | 32 | 25 | 19 | 1,952,481 |
+| Selective Verification-Guided Collaboration | 164/200 (82.0%) | 36 | 36 | 36 | 32 | 24 | 1,226,343 |
 
-- 正确率：15/20，75%
-- 初始聚合正确：15/20
-- `wrong_to_correct`：2
-- `correct_to_wrong`：2
-- Agent 层 `wrong_to_correct`：5
-- Agent 层 `correct_to_wrong`：5
-- 最终解析失败：2
-- 生成次数：120
-- 总 token：191,289
-
-每 level 正确数为 4、4、4、2、1。
-
-## 选择性验证引导协作
-
-### 分层 20 题
-
-稳定版 trace：
+主实验总汇总：
 
 ```text
-results/20260730T092448Z-day2-selective-20-stable-5ca590f4.jsonl
-results/20260730T092448Z-day2-selective-20-stable-5ca590f4.summary.json
+results/full/full_experiment_seed_20260801.aggregate.json
 ```
 
-结果：
+每个方法的 summary 同时包含 Level 1–5 的 input/output/total token，以及解析失败、
+重试和中断调用统计。
 
-- 初始聚合正确：14/20，70%
-- 最终正确：18/20，90%
-- `wrong_to_correct`：4
-- `correct_to_wrong`：0
-- 触发完整协作：9
-- 轻量验证早停：11
-- 修正次数：4
-- Verifier 结构化输出失败：2
-- 最终解析失败：1
-- 生成次数：73
-- 总 token：114,780
+## 三组核心消融
 
-每 level 最终正确数为 4、4、4、3、3。
+### Ablation 1：Proposed vs no_verifier
 
-### 分层 50 题
+| Variant | Overall | Level 1 | Level 2 | Level 3 | Level 4 | Level 5 | Total tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Proposed | 162/200 (81.0%) | 36 | 38 | 37 | 31 | 20 | 1,247,588 |
+| no_verifier | 157/200 (78.5%) | 36 | 36 | 36 | 29 | 20 | 652,143 |
 
-trace：
+### Ablation 2：Selective Collaboration vs always_debate
+
+| Variant | Overall | Level 1 | Level 2 | Level 3 | Level 4 | Level 5 | Total tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Proposed / selective | 160/200 (80.0%) | 36 | 35 | 37 | 31 | 21 | 1,243,400 |
+| always_debate | 159/200 (79.5%) | 35 | 36 | 36 | 32 | 20 | 1,447,991 |
+
+### Ablation 3：different_solver_prompt vs same_solver_prompt
+
+| Variant | Overall | Level 1 | Level 2 | Level 3 | Level 4 | Level 5 | Total tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| different_solver_prompt | 159/200 (79.5%) | 36 | 36 | 36 | 29 | 22 | 1,251,835 |
+| same_solver_prompt | 162/200 (81.0%) | 36 | 36 | 36 | 32 | 22 | 1,126,767 |
+
+独立配置文件位于：
 
 ```text
-results/20260730T093854Z-day2-selective-50-728c6f11.jsonl
-results/20260730T093854Z-day2-selective-50-728c6f11.summary.json
+configs/ablations/ablation1_proposed.json
+configs/ablations/ablation1_no_verifier.json
+configs/ablations/ablation2_proposed.json
+configs/ablations/ablation2_always_debate.json
+configs/ablations/ablation3_different_solver_prompt.json
+configs/ablations/ablation3_same_solver_prompt.json
 ```
 
-结果：
-
-- 初始聚合正确：36/50，72%
-- 最终正确：45/50，90%
-- `wrong_to_correct`：9
-- `correct_to_wrong`：0
-- 触发完整协作：22
-- 轻量验证早停：28
-- 修正次数：13
-- Verifier 结构化输出失败：4
-- 最终解析失败：2
-- 生成次数：185
-- 总 token：277,493
-- 最大单题 token：12,819，低于 16,000 预算
-
-分 level 转移：
-
-| Level | 初始正确 | 最终正确 | wrong→correct | correct→wrong |
-|---|---:|---:|---:|---:|
-| 1 | 10/10 | 10/10 | 0 | 0 |
-| 2 | 9/10 | 10/10 | 1 | 0 |
-| 3 | 9/10 | 9/10 | 0 | 0 |
-| 4 | 4/10 | 8/10 | 4 | 0 |
-| 5 | 4/10 | 8/10 | 4 | 0 |
-
-各角色 token：
-
-| 角色 | 调用次数 | Prompt token | Completion token | Total token |
-|---|---:|---:|---:|---:|
-| Solver-A | 55 | 11,638 | 39,241 | 50,879 |
-| Solver-B | 58 | 16,490 | 49,288 | 65,778 |
-| Verifier | 50 | 90,400 | 7,412 | 97,812 |
-| Final Judge | 22 | 50,813 | 12,211 | 63,024 |
-
-## 同一分层 20 题比较
-
-| 方法 | 正确 | 正确率 | 总 token |
-|---|---:|---:|---:|
-| Direct | 5/20 | 25% | 2,492 |
-| CoT | 12/20 | 60% | 17,649 |
-| Self-Consistency，N=5 | 14/20 | 70% | 88,009 |
-| Vanilla Debate | 15/20 | 75% | 191,289 |
-| 选择性验证引导协作 | 18/20 | 90% | 114,780 |
-
-这些数字使用相同题目、模型、后端、parser 和 evaluator，但不同方法需要的调用次数不同，因此正确率与 token 成本必须同时比较。
-
-## 校准说明
-
-核心方法首次 20 题运行中，Full Verifier 和 Final Judge 的方法专属输出上限分别为 768 和 512，导致 3 个最终解析失败。该运行保留为校准证据：
+机器可读和 Markdown 汇总位于：
 
 ```text
-results/20260730T090708Z-day2-selective-20-87959f98.jsonl
+results/ablations/summary/ablation_summary.json
+results/ablations/summary/ablation_summary.csv
+results/ablations/summary/ablation_summary.md
 ```
 
-稳定版没有提高 Day 1 的基础 `max_tokens=1024`，只将 Full Verifier 和 Final Judge 恢复到同一 1024 上限，并允许答案一致时 `first_key_disagreement=null`。随后重新执行 5 题和 20 题，旧 trace 未覆盖。
+汇总脚本会 fail closed 检查：完整 200 题、Level 1–5 各 40 题、trace 与 summary
+一致、固定模型和数据集 revision，以及成对消融的非目标参数一致。
 
-稳定版 20 题是在同一子集上根据通用截断问题校准后的结果，不能视为完全独立的无偏测试。50 题也包含这 20 题，不是独立 holdout。
+## Failure Analysis
 
-## 主要失败模式
+Failure Analysis 同时读取主实验五种方法和六种消融的完整 summary/trace，按记录的
+evaluator、方法 outcome、Verifier schema 和 raw output 边界自动筛选代表性案例：
 
-1. 长输出截断
+| 类别 | 含义 | 案例数 |
+|---|---|---:|
+| A | Direct 错，Self-Consistency 对 | 3 |
+| B | Self-Consistency 错，Proposed 对 | 3 |
+| C | 初始至少一个 Solver 正确，Vanilla 最终变错 | 1 |
+| D | 初始错误，协作后变正确 | 3 |
+| E | 两个 Solver 初始都错，最终仍错 | 3 |
+| F | Solver 初始正确，但 Verifier 错误否定 | 0 |
+| G | Verifier 发现具体错误并纠正 | 3 |
+| H | 可能存在 parser/格式边界问题 | 3 |
 
-   50 题中 43/185 次调用以 `length` 结束。两个最终解析失败案例中，A/B、Verifier 和 Judge 均未在上限内给出可解析终答。
+输出文件：
 
-2. Verifier JSON 不稳定
+```text
+analysis/failure_cases.md
+analysis/summary.csv
+```
 
-   4 次完整 Verifier 未通过 schema，其中 2 次被长度截断，2 次虽正常停止但没有给出可解析 JSON。代码会记录失败并禁止其 critique 驱动修正。
+每个案例保存题目、level、gold answer、各方法答案、关键 trace、转移方向和完整
+token 成本。failure label 只是分析辅助，不是绝对真值；F 类为 0 表示在现有结构化
+证据条件下没有筛选到符合条件的样本，不应被解读为 Verifier 绝不会犯此类错误。
 
-3. 截断文本触发 fallback parser
+## 复现与证据规则
 
-   某些未完成推理包含 “therefore” 等词，parser 可能把解释片段误识别为答案。为了保持与 Day 1 的公平比较，本阶段没有修改公共 parser。
+先运行测试和真实 smoke，再运行完整配置：
 
-4. 单位表达造成 evaluator 假阴性
+```bash
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m unittest discover -s tests -v
 
-   `test/geometry/473.json` 的模型答案为 `864`，参考答案为 `864 \mbox{ inches}^2`。当前公共 evaluator 按规范化字符串判错；本报告不手工改判。
+/root/autodl-tmp/math-collab/venvs/runtime/bin/python -m math_collab.cli run \
+  --config configs/full/selective_verification.json --full \
+  --tag full-200-selective-verification-seed-20260801
+```
 
-5. Judge 无法挽救空候选
+完整运行必须显式传入 `--full`。真实结果 trace 默认被 `.gitignore` 忽略，必须在
+实验环境中单独备份；summary、aggregate 和分析文件只能由脚本从 trace 重新生成。
+解析失败、模型失败、中断或缺少样本均不能计为成功结果。
 
-   当 A/B 都因截断没有 parsed answer 时，Final Judge 有时仍会截断或给出错误答案。后续应优先改善候选完成率，而不是增加更多讨论轮次。
+## 已知限制
+
+1. evaluator 采用保守的标准化 TeX 和安全数值比较，不提供一般符号代数等价判断。
+2. 解析失败按错误计入，并在 trace 和 summary 中保留证据。
+3. Verifier 的 JSON schema 在本地校验；无效或截断输出不会驱动 Solver 修正。
+4. Failure Analysis 的自动标签需要人工复核，不能替代对完整 raw trace 的阅读。
+5. 不同方法调用次数不同，因此准确率必须和完整 token 成本一起解释。
